@@ -69,46 +69,52 @@ def lagrange_interpolate(y, coeffs, lx1, ppelem=None):
 
 class NekChannelFlowNc(Postcipe):
     def __init__(
-        self,
-        path,
-        basename,
+        self: str,
+        path: str,
+        basename: str,
+        n: int,
         starttime=0,
         lx1=8,
         nu=None,
-        nutstats=False,
-        heat=False,
-        old=False,
     ):
+        """
+        Parameters:
+            path (str):         path to location of sts files
+            basename (str):     case name (prefix of the sts files)
+            n (int):            resolution of the caes (number of elements)
+            starttime (float):  first point in time to include in average
+            lx1 (int):          polynome order of solution
+            `
+        """
         Postcipe.__init__(self)
 
         self.case = path
         self.basename = basename
         self.nu = nu
         self.lx1 = lx1
-        self.nutstats = nutstats
-        self.heat = heat
-        self.old = old
 
         datafiles = glob.glob(
             join(self.case, "sts" + basename + "[0-1].f[0-9][0-9][0-9][0-9][0-9]")
         )  # Filenames
 
         print("Reading datasets")
-        # datasets = [ds.open_dataset(i) for i in datafiles]  # Read datasets with pymech
+        # Read datasets with pymech
         datasets = []
         for i in datafiles:
             data = ds.open_dataset(i)
+
             datasets.append(
                 data.assign_coords(
                     {
                         "x_index": ("x", [i for i in range(data.x.shape[0])]),
                         "y_index": ("y", [i for i in range(data.y.shape[0])]),
-                        # "z_index": ("z", [i for i in range(data.z.shape[0])]),
                     }
                 ).swap_dims({"x": "x_index", "y": "y_index"})
             )
 
         self.datasets = datasets
+        if len(datasets) == 0:
+            raise FileNotFoundError
 
         print("Concatenating")
         DS = xr.concat(datasets, dim="time").sortby("time")
@@ -116,9 +122,6 @@ class NekChannelFlowNc(Postcipe):
         X = data.x.values  # Use x and y values from the last read dataset
         Y = data.y.values
         DS = DS.assign_coords({"x": ("x_index", X), "y": ("y_index", Y)})
-
-        if len(datasets) == 0:
-            raise FileNotFoundError
 
         kept_times = DS.sel(time=slice(starttime, None)).time.values
         filtered_times = DS.sel(time=slice(None, starttime)).time.values
@@ -132,9 +135,7 @@ class NekChannelFlowNc(Postcipe):
         print("Filtered times", str(filtered_times))
 
         DS = DS.sel(time=slice(starttime, None))
-        dt = (
-            kept_times[1:] - kept_times[:-1]
-        )  # .values because otherwise xarray subtracts based on timestamp
+        dt = kept_times[1:] - kept_times[:-1]
 
         self.dt = dt
 
@@ -150,7 +151,7 @@ class NekChannelFlowNc(Postcipe):
             total_time = np.sum(dt)
         weights = dt / total_time
         DS = DS.assign(weights=("time", weights))
-        # self.DS = DS
+
         print("Weights", weights)
         print("Total averaging time:", total_time)
         print("Dataset lengths", dt)
@@ -210,7 +211,7 @@ class NekChannelFlowNc(Postcipe):
         self.DS_averaged = DS_averaged
 
         DS_integral = xr.Dataset(coords=DS_averaged.y.coords)
-        # print(DS_integral)
+
         for key in DS_averaged.data_vars:
             if key[0] == "s":
                 print(key)
@@ -220,10 +221,10 @@ class NekChannelFlowNc(Postcipe):
                     ind = np.arange(offset, offset + lx1)
                     a = DS_averaged.x[offset]
                     b = DS_averaged.x[offset + lx1 - 1]
-                    # print(ind)
+
                     for j in range(DS_averaged.y.size):
                         Slice = DS_averaged[key].isel(x=ind, y=j).data[0]
-                        # print(j)
+
                         # This selects each point in j for a given x
                         integral[j] += gll_int(Slice, a, b)
                     offset += lx1
@@ -284,19 +285,20 @@ class NekChannelFlowNc(Postcipe):
         self.integral["tv"] -= self.integral.t * self.integral.v
         self.integral["tw"] -= self.integral.t * self.integral.w
 
-        # # self.y = datasets[0].y.data
-        # # self.compute_interpolants()  # Compute Largange polynomials
-        # # # I think the lines below here compute the derivative of the mean velocity at the
-        # # # top and the bottom, and then average to find tau_w and utau. For ABL only the
-        # # # bottom is needed, but I don't think the top is a problem (should be zero anyways)
-        # # dudyb = np.poly1d(self.u_polys[0]).deriv()(self.y[0])
-        # # dudyt = np.abs(np.poly1d(self.u_polys[-1]).deriv()(self.y[-1]))
-        # # dudy = 0.5 * (dudyb + dudyt)
-        # # self.tau_w = nu * dudy
-        # # self.utau = np.sqrt(self.tau_w)
-        # # self.retau = self.utau / nu * 0.5 * (self.y[-1] - self.y[0])
+        self.integral = self.integral.assign_attrs(n=n)
 
-        # # self.yplus = self.y * self.utau / self.nu
+        # self.compute_interpolants()  # Compute Largange polynomials
+        # # I think the lines below here compute the derivative of the mean velocity at the
+        # # top and the bottom, and then average to find tau_w and utau. For ABL only the
+        # # bottom is needed, but I don't think the top is a problem (should be zero anyways)
+        # dudyb = np.poly1d(self.u_polys[0]).deriv()(self.y[0])
+        # dudyt = np.abs(np.poly1d(self.u_polys[-1]).deriv()(self.y[-1]))
+        # dudy = 0.5 * (dudyb + dudyt)
+        # self.tau_w = nu * dudy
+        # self.utau = np.sqrt(self.tau_w)
+        # self.retau = self.utau / nu * 0.5 * (self.y[-1] - self.y[0])
+
+        # self.yplus = self.y * self.utau / self.nu
 
     def save(self, name):
         self.integral.to_netcdf(name)
