@@ -103,6 +103,100 @@ class NekChannelFlowNc(Postcipe):
         for i in datafiles:
             data = ds.open_dataset(i)
 
+            # data["s56"] -= data["s55"] ** 2
+
+            drop = [
+                "s04",
+                "s08",
+                "s12",
+                "s13",
+                "s14",
+                "s15",
+                "s16",
+                "s17",
+                "s18",
+                "s19",
+                "s20",
+                "s21",
+                "s22",
+                "s23",
+                "s24",
+                "s26",
+                "s27",
+                "s28",
+                "s29",
+                "s30",
+                "s31",
+                "s32",
+                "s33",
+                "s34",
+                "s35",
+                "s36",
+                "s37",
+                "s38",
+                "s39",
+                "s40",
+                "s41",
+                "s42",
+                "s43",
+                "s44",
+            ]
+
+            data = data.drop_vars(drop)
+
+            data = data.rename_vars(
+                {
+                    "s01": "u",
+                    "s02": "v",
+                    "s03": "w",
+                    "s05": "uu",
+                    "s06": "vv",
+                    "s07": "ww",
+                    "s09": "uv",
+                    "s10": "vw",
+                    "s11": "uw",
+                    "s25": "vvv",
+                    "s45": "nutotdudx",
+                    "s46": "nutotdudy",
+                    "s47": "nutotdudz",
+                    "s48": "nutotdvdx",
+                    "s49": "nutotdvdy",
+                    "s50": "nutotdvdz",
+                    "s51": "nutotdwdx",
+                    "s52": "nutotdwdy",
+                    "s53": "nutotdwdz",
+                    "s54": "nutot",
+                    "s67": "taux",
+                    "s68": "tauy",
+                    "s69": "tauz",
+                    "s55": "t",
+                    "s56": "tt",
+                    "s57": "tu",
+                    "s58": "tv",
+                    "s59": "tw",
+                    "s60": "dtdx",
+                    "s61": "dtdy",
+                    "s62": "dtdz",
+                    "s63": "xitotdtdx",
+                    "s64": "xitotdtdy",
+                    "s65": "xitotdtdz",
+                    "s66": "xitot",
+                }
+            )
+
+            data["uu"] -= data.u**2
+            data["vv"] -= data.v**2
+            data["ww"] -= data.w**2
+            data["uv"] -= data.u * data.v
+            data["uw"] -= data.u * data.w
+            data["vw"] -= data.v * data.w
+            data["vvv"] -= data.v**3
+
+            data["tt"] -= data.t**2
+            data["tu"] -= data.t * data.u
+            data["tv"] -= data.t * data.v
+            data["tw"] -= data.t * data.w
+
             datasets.append(
                 data.assign_coords(
                     {
@@ -156,44 +250,6 @@ class NekChannelFlowNc(Postcipe):
         print("Total averaging time:", total_time)
         print("Dataset lengths", dt)
 
-        drop = [
-            "s04",
-            "s08",
-            "s12",
-            "s13",
-            "s14",
-            "s15",
-            "s16",
-            "s17",
-            "s18",
-            "s19",
-            "s20",
-            "s21",
-            "s22",
-            "s23",
-            "s24",
-            "s26",
-            "s27",
-            "s28",
-            "s29",
-            "s30",
-            "s31",
-            "s32",
-            "s33",
-            "s34",
-            "s35",
-            "s36",
-            "s37",
-            "s38",
-            "s39",
-            "s40",
-            "s41",
-            "s42",
-            "s43",
-            "s44",
-        ]
-
-        DS = DS.drop_vars(drop)
         self.DS = DS
 
         nx = DS.x.size
@@ -213,77 +269,24 @@ class NekChannelFlowNc(Postcipe):
         DS_integral = xr.Dataset(coords=DS_averaged.y.coords)
 
         for key in DS_averaged.data_vars:
-            if key[0] == "s":
-                print(key)
-                integral = np.zeros(DS_averaged.y.size)
-                offset = 0
-                for _ in range(int(nelx)):
-                    ind = np.arange(offset, offset + lx1)
-                    a = DS_averaged.x[offset]
-                    b = DS_averaged.x[offset + lx1 - 1]
+            # if key[0] == "s":
+            print(key)
+            integral = np.zeros(DS_averaged.y.size)
+            offset = 0
+            for _ in range(int(nelx)):
+                ind = np.arange(offset, offset + lx1)
+                a = DS_averaged.x[offset]
+                b = DS_averaged.x[offset + lx1 - 1]
 
-                    for j in range(DS_averaged.y.size):
-                        Slice = DS_averaged[key].isel(x=ind, y=j).data[0]
+                for j in range(DS_averaged.y.size):
+                    Slice = DS_averaged[key].isel(x=ind, y=j).data[0]
 
-                        # This selects each point in j for a given x
-                        integral[j] += gll_int(Slice, a, b)
-                    offset += lx1
-                DS_integral[key] = (("y"), integral)
+                    # This selects each point in j for a given x
+                    integral[j] += gll_int(Slice, a, b)
+                offset += lx1
+            DS_integral[key] = (("y"), integral)
                 # This integrates from a to b using gll points
-        integral = DS_integral / (DS_averaged.x.max() - DS_averaged.x.min())
-
-        self.integral = integral.rename_vars(
-            {
-                "s01": "u",
-                "s02": "v",
-                "s03": "w",
-                "s05": "uu",
-                "s06": "vv",
-                "s07": "ww",
-                "s09": "uv",
-                "s10": "vw",
-                "s11": "uw",
-                "s25": "vvv",
-                "s45": "nutotdudx",
-                "s46": "nutotdudy",
-                "s47": "nutotdudz",
-                "s48": "nutotdvdx",
-                "s49": "nutotdvdy",
-                "s50": "nutotdvdz",
-                "s51": "nutotdwdx",
-                "s52": "nutotdwdy",
-                "s53": "nutotdwdz",
-                "s54": "nutot",
-                "s67": "taux",
-                "s68": "tauy",
-                "s69": "tauz",
-                "s55": "t",
-                "s56": "tt",
-                "s57": "tu",
-                "s58": "tv",
-                "s59": "tw",
-                "s60": "dtdx",
-                "s61": "dtdy",
-                "s62": "dtdz",
-                "s63": "xitotdtdx",
-                "s64": "xitotdtdy",
-                "s65": "xitotdtdz",
-                "s66": "xitot",
-            }
-        )
-
-        self.integral["uu"] -= self.integral.u**2
-        self.integral["vv"] -= self.integral.v**2
-        self.integral["ww"] -= self.integral.w**2
-        self.integral["uv"] -= self.integral.u * self.integral.v
-        self.integral["uw"] -= self.integral.u * self.integral.w
-        self.integral["vw"] -= self.integral.v * self.integral.w
-        self.integral["vvv"] -= self.integral.v**3
-
-        self.integral["tt"] -= self.integral.t**2
-        self.integral["tu"] -= self.integral.t * self.integral.u
-        self.integral["tv"] -= self.integral.t * self.integral.v
-        self.integral["tw"] -= self.integral.t * self.integral.w
+        self.integral = DS_integral / (DS_averaged.x.max() - DS_averaged.x.min())
 
         self.integral = self.integral.assign_attrs(n=n)
 
