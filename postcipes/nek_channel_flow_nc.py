@@ -74,8 +74,10 @@ class NekChannelFlowNc(Postcipe):
         basename: str,
         n: int,
         starttime=0,
+        endtime=None,
         lx1=8,
         nu=None,
+        scalar=False,
     ):
         """
         Parameters:
@@ -100,89 +102,194 @@ class NekChannelFlowNc(Postcipe):
         print("Reading datasets")
         # Read datasets with pymech
         datasets = []
+        BLH = []
         for i in datafiles:
             data = ds.open_dataset(i)
 
             # data["s56"] -= data["s55"] ** 2
+            if scalar:
+                print("Including scalar field")
+                drop = [
+                    "s04",
+                    "s08",
+                    "s12",
+                    "s13",
+                    "s14",
+                    "s15",
+                    "s16",
+                    "s17",
+                    "s18",
+                    "s19",
+                    "s20",
+                    "s21",
+                    "s22",
+                    "s23",
+                    "s24",
+                    "s26",
+                    "s27",
+                    "s28",
+                    "s29",
+                    "s30",
+                    "s31",
+                    "s32",
+                    "s33",
+                    "s34",
+                    "s35",
+                    "s36",
+                    "s37",
+                    "s38",
+                    "s39",
+                    "s40",
+                    "s41",
+                    "s42",
+                    "s43",
+                    "s44",
+                ]
 
-            drop = [
-                "s04",
-                "s08",
-                "s12",
-                "s13",
-                "s14",
-                "s15",
-                "s16",
-                "s17",
-                "s18",
-                "s19",
-                "s20",
-                "s21",
-                "s22",
-                "s23",
-                "s24",
-                "s26",
-                "s27",
-                "s28",
-                "s29",
-                "s30",
-                "s31",
-                "s32",
-                "s33",
-                "s34",
-                "s35",
-                "s36",
-                "s37",
-                "s38",
-                "s39",
-                "s40",
-                "s41",
-                "s42",
-                "s43",
-                "s44",
-            ]
+                data = data.drop_vars(drop)
 
-            data = data.drop_vars(drop)
+                data = data.rename_vars(
+                    {
+                        "s01": "u",
+                        "s02": "v",
+                        "s03": "w",
+                        "s05": "uu",
+                        "s06": "vv",
+                        "s07": "ww",
+                        "s09": "uv",
+                        "s10": "vw",
+                        "s11": "uw",
+                        "s25": "vvv",
+                        "s45": "nutotdudx",
+                        "s46": "nutotdudy",
+                        "s47": "nutotdudz",
+                        "s48": "nutotdvdx",
+                        "s49": "nutotdvdy",
+                        "s50": "nutotdvdz",
+                        "s51": "nutotdwdx",
+                        "s52": "nutotdwdy",
+                        "s53": "nutotdwdz",
+                        "s54": "nutot",
+                        "s55": "t",
+                        "s56": "tt",
+                        "s57": "ttt",
+                        "s58": "tttt",
+                        "s59": "tu",
+                        "s60": "tv",
+                        "s61": "tw",
+                        "s62": "dtdx",
+                        "s63": "dtdy",
+                        "s64": "dtdz",
+                        "s65": "xitotdtdx",
+                        "s66": "xitotdtdy",
+                        "s67": "xitotdtdz",
+                        "s68": "xitot",
+                        "s69": "taux",
+                        "s70": "tauy",
+                        "s71": "tauz",
+                        "s72": "s",
+                        "s73": "ss",
+                        "s74": "sss",
+                        "s75": "ssss",
+                        "s76": "su",
+                        "s77": "sv",
+                        "s78": "sw",
+                        "s79": "dsdx",
+                        "s80": "dsdy",
+                        "s81": "dsdz",
+                        "s82": "kdsdx",  # k = sgs diffusivity for s
+                        "s83": "kdsdy",
+                        "s84": "kdsdz",
+                    }
+                )
 
-            data = data.rename_vars(
-                {
-                    "s01": "u",
-                    "s02": "v",
-                    "s03": "w",
-                    "s05": "uu",
-                    "s06": "vv",
-                    "s07": "ww",
-                    "s09": "uv",
-                    "s10": "vw",
-                    "s11": "uw",
-                    "s25": "vvv",
-                    "s45": "nutotdudx",
-                    "s46": "nutotdudy",
-                    "s47": "nutotdudz",
-                    "s48": "nutotdvdx",
-                    "s49": "nutotdvdy",
-                    "s50": "nutotdvdz",
-                    "s51": "nutotdwdx",
-                    "s52": "nutotdwdy",
-                    "s53": "nutotdwdz",
-                    "s54": "nutot",
-                    "s67": "taux",
-                    "s68": "tauy",
-                    "s69": "tauz",
-                    "s55": "t",
-                    "s56": "tt",
-                    "s57": "tu",
-                    "s58": "tv",
-                    "s59": "tw",
-                    "s60": "dtdx",
-                    "s61": "dtdy",
-                    "s62": "dtdz",
-                    "s63": "xitotdtdx",
-                    "s64": "xitotdtdy",
-                    "s65": "xitotdtdz",
-                    "s66": "xitot",
-                }
-            )
+                data["tttt"] = -data.t**4
+                data["ss"] = -data.s**2
+                data["sss"] = -data.s**3
+                data["ssss"] = -data.s**4
+                data["su"] = -data.s * data.u
+                data["sv"] = -data.s * data.v
+                data["sw"] = -data.s * data.w
+
+            else:
+                drop = [
+                    "s04",
+                    "s08",
+                    "s12",
+                    "s13",
+                    "s14",
+                    "s15",
+                    "s16",
+                    "s17",
+                    "s18",
+                    "s19",
+                    "s20",
+                    "s21",
+                    "s22",
+                    "s23",
+                    "s24",
+                    "s26",
+                    "s27",
+                    "s28",
+                    "s29",
+                    "s30",
+                    "s31",
+                    "s32",
+                    "s33",
+                    "s34",
+                    "s35",
+                    "s36",
+                    "s37",
+                    "s38",
+                    "s39",
+                    "s40",
+                    "s41",
+                    "s42",
+                    "s43",
+                    "s44",
+                ]
+
+                data = data.drop_vars(drop)
+
+                data = data.rename_vars(
+                    {
+                        "s01": "u",
+                        "s02": "v",
+                        "s03": "w",
+                        "s05": "uu",
+                        "s06": "vv",
+                        "s07": "ww",
+                        "s09": "uv",
+                        "s10": "vw",
+                        "s11": "uw",
+                        "s25": "vvv",
+                        "s45": "nutotdudx",
+                        "s46": "nutotdudy",
+                        "s47": "nutotdudz",
+                        "s48": "nutotdvdx",
+                        "s49": "nutotdvdy",
+                        "s50": "nutotdvdz",
+                        "s51": "nutotdwdx",
+                        "s52": "nutotdwdy",
+                        "s53": "nutotdwdz",
+                        "s54": "nutot",
+                        "s67": "taux",
+                        "s68": "tauy",
+                        "s69": "tauz",
+                        "s55": "t",
+                        "s56": "tt",
+                        "s57": "tu",
+                        "s58": "tv",
+                        "s59": "tw",
+                        "s60": "dtdx",
+                        "s61": "dtdy",
+                        "s62": "dtdz",
+                        "s63": "xitotdtdx",
+                        "s64": "xitotdtdy",
+                        "s65": "xitotdtdz",
+                        "s66": "xitot",
+                    }
+                )
 
             data["uu"] -= data.u**2
             data["vv"] -= data.v**2
@@ -196,6 +303,17 @@ class NekChannelFlowNc(Postcipe):
             data["tu"] -= data.t * data.u
             data["tv"] -= data.t * data.v
             data["tw"] -= data.t * data.w
+
+            # BLH.append(
+            #     data.y.isel(y=data["dtdy"].argmax(dim="y"))
+            #     .rename("z_i")
+            #     .mean(["x", "z"])
+            # )
+            BLH.append(
+                data.y.isel(y=data["tt"].argmax(dim="y"))
+                .rename("z_i")
+                .mean(["x", "z"])
+            )
 
             datasets.append(
                 data.assign_coords(
@@ -212,23 +330,24 @@ class NekChannelFlowNc(Postcipe):
 
         print("Concatenating")
         DS = xr.concat(datasets, dim="time").sortby("time")
+        self.z_i = xr.concat(BLH, dim="time").sortby("time")
 
         X = data.x.values  # Use x and y values from the last read dataset
         Y = data.y.values
         DS = DS.assign_coords({"x": ("x_index", X), "y": ("y_index", Y)})
 
-        kept_times = DS.sel(time=slice(starttime, None)).time.values
+        kept_times = DS.sel(time=slice(starttime, endtime)).time.values
         filtered_times = DS.sel(time=slice(None, starttime)).time.values
 
         print(
             "A total of "
-            + str(len(DS.sel(time=slice(starttime, None)).time.values))
+            + str(len(DS.sel(time=slice(starttime, endtime)).time.values))
             + " are kept"
         )
         print("Kept times", str(kept_times))
         print("Filtered times", str(filtered_times))
 
-        DS = DS.sel(time=slice(starttime, None))
+        DS = DS.sel(time=slice(starttime, endtime))
         dt = kept_times[1:] - kept_times[:-1]
 
         self.dt = dt
@@ -285,7 +404,7 @@ class NekChannelFlowNc(Postcipe):
                     integral[j] += gll_int(Slice, a, b)
                 offset += lx1
             DS_integral[key] = (("y"), integral)
-                # This integrates from a to b using gll points
+            # This integrates from a to b using gll points
         self.integral = DS_integral / (DS_averaged.x.max() - DS_averaged.x.min())
 
         self.integral = self.integral.assign_attrs(n=n)
@@ -305,6 +424,9 @@ class NekChannelFlowNc(Postcipe):
 
     def save(self, name):
         self.integral.to_netcdf(name)
+
+    def save_z_i(self, name):
+        self.z_i.to_netcdf(name)
 
     def compute_interpolants(self):
         from scipy.interpolate import lagrange
